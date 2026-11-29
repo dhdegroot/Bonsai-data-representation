@@ -6,7 +6,8 @@ into files with a '_vmax'-suffix. Sanity 2.0 replaced that argument by '-v_m', w
 the gene-variances, and writes the plain filenames whichever method was picked. It also started writing a
 'sanity_command.txt'-file, which records the version and the method, and is what Bonsai uses to tell the two apart.
 Sanity 3.0 names every file after what it holds. Bonsai then reads the measurement LTQs, out of which Sanity has
-already divided its prior, as NPY-files ('--bonsai-output-mode') or as text-files.
+already divided its prior, as NPY-files ('--bonsai-output-mode') or as text-files. It also reads the signal-to-noise
+ratio per gene that Sanity reports, when the output-folder holds that file.
 """
 import pytest
 
@@ -15,6 +16,8 @@ from bonsai.bonsai_helpers import (
     SANITY_LEGACY_FILENAMES,
     SANITY_MEASUREMENT_FILENAMES,
     SANITY_MEASUREMENT_NPY_FILENAMES,
+    SANITY_SIGNAL_TO_NOISE_FILENAME,
+    SANITY_SIGNAL_TO_NOISE_NPY_FILENAME,
     parse_sanity_command_file,
     parse_sanity_command_headers,
     parse_version_string,
@@ -241,3 +244,45 @@ def test_marginalising_method_is_rejected_for_measurement_ltqs_too(tmp_path, cap
     with pytest.raises(SystemExit):
         resolve_sanity_input(data_folder)
     assert 'MARG' in caplog.text
+
+
+def test_signal_to_noise_file_is_found_next_to_the_npy_files(tmp_path):
+    """Sanity 3.0 writes the signal-to-noise ratio per gene in the same format as the other files."""
+    filenames = list(SANITY_MEASUREMENT_NPY_FILENAMES.values()) + [SANITY_SIGNAL_TO_NOISE_NPY_FILENAME]
+    data_folder = make_sanity_folder(tmp_path, filenames, BONSAI_MODE_COMMAND)
+    sanity_input = resolve_sanity_input(data_folder)
+    assert sanity_input['signal_to_noise_path'] == str(tmp_path / SANITY_SIGNAL_TO_NOISE_NPY_FILENAME)
+    # The files with the LTQs, gene-means and gene-variances are resolved as before
+    assert basenames(sanity_input['filepaths']) == SANITY_MEASUREMENT_NPY_FILENAMES
+
+
+def test_signal_to_noise_file_is_found_next_to_the_text_files(tmp_path):
+    filenames = list(SANITY_MEASUREMENT_FILENAMES.values()) + [SANITY_SIGNAL_TO_NOISE_FILENAME]
+    data_folder = make_sanity_folder(tmp_path, filenames,
+                                     "# Sanity version: 3.0.0\n# Method: EAP\n# LTQ estimate: both\n")
+    sanity_input = resolve_sanity_input(data_folder)
+    assert sanity_input['signal_to_noise_path'] == str(tmp_path / SANITY_SIGNAL_TO_NOISE_FILENAME)
+    assert basenames(sanity_input['filepaths']) == SANITY_MEASUREMENT_FILENAMES
+
+
+def test_sanity_output_without_signal_to_noise_file_is_still_accepted(tmp_path):
+    """The first outputs of Sanity 3.0 did not hold the file yet; Bonsai then calculates the ratio itself."""
+    data_folder = make_sanity_folder(tmp_path, SANITY_MEASUREMENT_NPY_FILENAMES.values(), BONSAI_MODE_COMMAND)
+    assert resolve_sanity_input(data_folder)['signal_to_noise_path'] is None
+
+
+def test_signal_to_noise_file_in_the_other_format_is_not_used(tmp_path):
+    """A text-file next to NPY-output was not written by the same Sanity-run, so we do not read it."""
+    filenames = list(SANITY_MEASUREMENT_NPY_FILENAMES.values()) + [SANITY_SIGNAL_TO_NOISE_FILENAME]
+    data_folder = make_sanity_folder(tmp_path, filenames, BONSAI_MODE_COMMAND)
+    assert resolve_sanity_input(data_folder)['signal_to_noise_path'] is None
+
+
+def test_older_sanity_output_has_no_signal_to_noise_file(tmp_path):
+    """Sanity 2 and older do not write the file, and Bonsai calculates the ratio from the posterior deviations."""
+    data_folder = make_sanity_folder(tmp_path, SANITY_FILENAMES.values(),
+                                     COMMAND_TEMPLATE.format(version='2.0.0', method='MAP'))
+    assert resolve_sanity_input(data_folder)['signal_to_noise_path'] is None
+    (tmp_path / 'legacy').mkdir()
+    legacy_folder = make_sanity_folder(tmp_path / 'legacy', SANITY_LEGACY_FILENAMES.values())
+    assert resolve_sanity_input(legacy_folder)['signal_to_noise_path'] is None

@@ -56,10 +56,15 @@ ax.set_title("Scatter of mean log-transcription-quotient (LTQ) against variance 
 ax.set_yscale('log')
 fig.savefig(os.path.join(figsPath, 'scatter_mean_var.png'))
 
-# Get the signal-to-noise ratio per gene, as Bonsai will calculate it for its zscore-cutoff
-if sanity_input['measurement_ltqs']:
-    # From Sanity 3.0 onwards we get the measurement LTQs with their error-bars, out of which Sanity's prior is already
-    # divided. These are absolute LTQs, and the signal-to-noise ratio accounts for the inferred gene-variance.
+# Get the signal-to-noise ratio per gene, as Bonsai will use it for its zscore-cutoff
+if sanity_input['signal_to_noise_path'] is not None:
+    # Sanity reports the signal-to-noise ratio per gene itself, and Bonsai applies its zscore-cutoff to that
+    zscores = read_sanity_gene_vector(sanity_input['signal_to_noise_path'])
+    zscore_label = "Signal-to-noise per gene reported by Sanity: sqrt(<((ltq - mu)/std)^2>) "
+elif sanity_input['measurement_ltqs']:
+    # The first outputs of Sanity 3.0 did not hold the signal-to-noise ratio per gene yet. We then calculate it from
+    # the measurement LTQs with their error-bars, out of which Sanity's prior is already divided. These are absolute
+    # LTQs, and the signal-to-noise ratio accounts for the inferred gene-variance.
     if sanity_input['numpy_input']:
         ltqs = np.load(sanity_filepaths['means'], allow_pickle=False).astype(float)
         d_ltqs = np.load(sanity_filepaths['stds'], allow_pickle=False).astype(float)
