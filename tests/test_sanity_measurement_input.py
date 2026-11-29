@@ -5,6 +5,10 @@ From version 3.0 onwards, Bonsai reads Sanity's measurement LTQs: the posterior 
 Sanity does exactly, once, for all cells of a gene together. Bonsai therefore uses these values and error-bars as they
 are: nothing is divided out, no gene-mean is added, and every cell carries information. For older Sanity-output, Bonsai
 still divides out the prior itself.
+
+Sanity 3.0 also reports the signal-to-noise ratio of every gene, and Bonsai applies its zscore-cutoff to that. The first
+outputs of Sanity 3.0 did not hold that file yet; Bonsai then calculates a signal-to-noise ratio from the measurement
+LTQs, which is what the folders without the file test here.
 """
 import numpy as np
 import pytest
@@ -143,3 +147,59 @@ def test_older_sanity_output_still_gets_the_prior_divided_out(tmp_path):
     np.testing.assert_allclose(ltqs, deltas * factor + gene_means[:, np.newaxis], rtol=1e-12)
     np.testing.assert_allclose(ltqs_vars, stds ** 2 * factor, rtol=1e-12)
     np.testing.assert_array_equal(gene_vars, gene_variances)
+
+
+def write_signal_to_noise(folder, values, as_npy):
+    """Writes Sanity's signal-to-noise ratio per gene: a float64 vector of shape (G, 1), or one number per line."""
+    values = np.asarray(values, dtype=float)
+    if as_npy:
+        np.save(folder / 'gene_signal_to_noise.npy', values[:, np.newaxis])
+    else:
+        (folder / 'gene_signal_to_noise.txt').write_text(''.join('%.6f\n' % value for value in values))
+
+
+@pytest.mark.parametrize('write_folder, as_npy', [(write_npy_folder, True), (write_text_folder, False)])
+def test_zscore_cutoff_uses_the_signal_to_noise_that_sanity_reports(tmp_path, write_folder, as_npy):
+    data_folder = write_folder(tmp_path)
+    # From the measurement LTQs, Bonsai would itself keep g1 and g3 (see the test above). These values say otherwise,
+    # so that we can tell that the file is what decides.
+    write_signal_to_noise(tmp_path, [0.5, 0.5, 3.0, 3.0], as_npy)
+    ltqs, ltqs_vars, gene_vars, n_cells, n_genes, genes_to_keep, stds_found, n_genes_orig = read(data_folder, 1.0,
+                                                                                               tmp_path)
+    np.testing.assert_array_equal(genes_to_keep, [2, 3])
+    assert n_genes == 2
+    assert n_genes_orig == 4
+    # The file only decides which genes are kept: the measurement LTQs are still used as they are.
+    np.testing.assert_array_equal(ltqs, MEANS[[2, 3], :])
+    np.testing.assert_array_equal(ltqs_vars, STDS[[2, 3], :] ** 2)
+    np.testing.assert_array_equal(gene_vars, GENE_VARIANCES[[2, 3]])
+
+
+def test_zscore_cutoff_compares_with_the_signal_to_noise_itself(tmp_path):
+    """The file holds the ratio, not its square: a gene at 1.5 passes a cutoff of 1.4 and fails one of 1.6."""
+    data_folder = write_npy_folder(tmp_path)
+    write_signal_to_noise(tmp_path, [0.5, 1.5, 0.2, 2.5], as_npy=True)
+    _, _, _, _, n_genes, genes_to_keep, _, _ = read(data_folder, 1.4, tmp_path)
+    np.testing.assert_array_equal(genes_to_keep, [1, 3])
+    # At a cutoff of 1.6 only g3 is left, and Bonsai refuses to continue with a single gene.
+    with pytest.raises(SystemExit):
+        read(data_folder, 1.6, tmp_path)
+
+
+def test_signal_to_noise_as_npy_and_as_text_give_the_same_result(tmp_path):
+    (tmp_path / 'npy').mkdir()
+    (tmp_path / 'text').mkdir()
+    write_signal_to_noise(tmp_path / 'npy', [0.5, 1.5, 0.2, 2.5], as_npy=True)
+    write_signal_to_noise(tmp_path / 'text', [0.5, 1.5, 0.2, 2.5], as_npy=False)
+    from_npy = read(write_npy_folder(tmp_path / 'npy'), 1.0, tmp_path)
+    from_text = read(write_text_folder(tmp_path / 'text'), 1.0, tmp_path)
+    for value_npy, value_text in zip(from_npy, from_text):
+        np.testing.assert_array_equal(value_npy, value_text)
+    np.testing.assert_array_equal(from_npy[5], [1, 3])
+
+
+def test_signal_to_noise_file_with_the_wrong_number_of_genes_is_rejected(tmp_path):
+    data_folder = write_npy_folder(tmp_path)
+    write_signal_to_noise(tmp_path, [0.5, 1.5, 2.5], as_npy=True)
+    with pytest.raises(SystemExit):
+        read(data_folder, 1.0, tmp_path)

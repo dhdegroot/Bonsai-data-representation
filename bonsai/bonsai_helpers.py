@@ -1195,6 +1195,12 @@ SANITY_MEASUREMENT_FILENAMES = {'means': 'ltqs_measurement_approx.txt',
 SANITY_MEASUREMENT_NPY_FILENAMES = {'means': 'ltqs_measurement_approx.npy',
                                     'stds': 'ltqs_measurement_approx_error_bars.npy',
                                     'gene_variances': 'gene_variances.npy', 'gene_means': 'gene_means.npy'}
+# Sanity 3.0 also writes the signal-to-noise ratio of every gene: the root-mean-square over the cells of the deviation
+# of the posterior LTQ from the gene-mean, in units of its posterior error-bar. When this file is there, Bonsai applies
+# its zscore-cutoff to it, instead of calculating a signal-to-noise ratio from the measurement LTQs itself. The first
+# outputs of Sanity 3.0 did not hold this file yet; for those Bonsai still calculates the ratio itself.
+SANITY_SIGNAL_TO_NOISE_FILENAME = 'gene_signal_to_noise.txt'
+SANITY_SIGNAL_TO_NOISE_NPY_FILENAME = 'gene_signal_to_noise.npy'
 # Bonsai needs Sanity's estimates at a single gene-variance, so that the reported posteriors can be turned back into a
 # likelihood by dividing out the prior. The 'MARG'-method instead marginalises over the gene-variance, which does not
 # give us such a likelihood.
@@ -1312,8 +1318,9 @@ def resolve_sanity_measurement_filepaths(data_folder, headers):
     the uncertainty on the gene-mean, which all cells of a gene share.
     :param data_folder: Folder with the output of a single Sanity-run.
     :param headers: The header-lines of its 'sanity_command.txt', as given by parse_sanity_command_headers.
-    :return: Tuple (filepaths, numpy_input), with filepaths as in resolve_sanity_filepaths and numpy_input telling
-    whether these are NPY-files instead of text-files.
+    :return: Tuple (filepaths, numpy_input, signal_to_noise_path), with filepaths as in resolve_sanity_filepaths,
+    numpy_input telling whether these are NPY-files instead of text-files, and signal_to_noise_path the full path to
+    Sanity's file with the signal-to-noise ratio per gene, or None when the folder does not hold that file.
     """
     ltq_estimate = headers['ltq_estimate']
     if ltq_estimate is None:
@@ -1342,7 +1349,13 @@ def resolve_sanity_measurement_filepaths(data_folder, headers):
         mp_print("Could not find all Sanity-output that Bonsai needs in {}.\n"
                  "Make sure to run Sanity with '--bonsai-output-mode'.".format(data_folder), ERROR=True)
         exit(1)
-    return filepaths, numpy_input
+    # The signal-to-noise ratio per gene comes in the same format as the other files. It is not required: the first
+    # outputs of Sanity 3.0 did not hold it yet.
+    signal_to_noise_path = os.path.join(
+        data_folder, SANITY_SIGNAL_TO_NOISE_NPY_FILENAME if numpy_input else SANITY_SIGNAL_TO_NOISE_FILENAME)
+    if not os.path.exists(signal_to_noise_path):
+        signal_to_noise_path = None
+    return filepaths, numpy_input, signal_to_noise_path
 
 
 def resolve_sanity_filepaths(data_folder):
@@ -1371,8 +1384,10 @@ def resolve_sanity_input(data_folder):
     :param data_folder: Folder with the output of a single Sanity-run.
     :return: Dictionary with the keys 'filepaths' (dictionary with the keys 'means', 'stds', 'gene_variances' and
     'gene_means', giving the full path to the corresponding Sanity output-file), 'measurement_ltqs' (True when the
-    files hold absolute measurement LTQs without prior, False when they hold posterior deviations from the gene-mean)
-    and 'numpy_input' (True when the files are NPY-files instead of text-files).
+    files hold absolute measurement LTQs without prior, False when they hold posterior deviations from the gene-mean),
+    'numpy_input' (True when the files are NPY-files instead of text-files) and 'signal_to_noise_path' (the full path
+    to Sanity's file with the signal-to-noise ratio per gene, or None when there is no such file, as for every
+    Sanity-version before 3.0).
     """
     command_path = os.path.join(data_folder, SANITY_COMMAND_FILENAME)
     new_sanity = os.path.exists(command_path)
@@ -1407,8 +1422,9 @@ def resolve_sanity_input(data_folder):
                          data_folder, method, ', '.join(SANITY_ACCEPTED_METHODS)), ERROR=True)
             exit(1)
         if version >= SANITY_MEASUREMENT_VERSION:
-            filepaths, numpy_input = resolve_sanity_measurement_filepaths(data_folder, headers)
-            return {'filepaths': filepaths, 'measurement_ltqs': True, 'numpy_input': numpy_input}
+            filepaths, numpy_input, signal_to_noise_path = resolve_sanity_measurement_filepaths(data_folder, headers)
+            return {'filepaths': filepaths, 'measurement_ltqs': True, 'numpy_input': numpy_input,
+                    'signal_to_noise_path': signal_to_noise_path}
         filenames = SANITY_FILENAMES
     else:
         filenames = SANITY_LEGACY_FILENAMES
@@ -1433,7 +1449,7 @@ def resolve_sanity_input(data_folder):
                      "and the vmax-argument '-max_v true'? When using Sanity 2.0 or newer, run it with "
                      "'-e 1 -v_m MAP' instead.", ERROR=True)
         exit(1)
-    return {'filepaths': filepaths, 'measurement_ltqs': False, 'numpy_input': False}
+    return {'filepaths': filepaths, 'measurement_ltqs': False, 'numpy_input': False, 'signal_to_noise_path': None}
 
 
 def print_memory(location=None):

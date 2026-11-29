@@ -2862,6 +2862,8 @@ def read_and_filter(data_folder, meansfile, stdsfile, sanityOutput, zscoreCutoff
         # From Sanity 3.0 onwards we read the measurement LTQs, out of which Sanity has already divided its prior
         sanity_measurements = sanity_input['measurement_ltqs']
         numpy_input = sanity_input['numpy_input']
+        # Sanity's own signal-to-noise ratio per gene, when its output holds that file; None otherwise
+        signal_to_noise_path = sanity_input['signal_to_noise_path']
         meanspath = sanity_filepaths['means']
         stdspath = sanity_filepaths['stds']
         gene_variancepath = sanity_filepaths['gene_variances']
@@ -2918,8 +2920,25 @@ def read_and_filter(data_folder, meansfile, stdsfile, sanityOutput, zscoreCutoff
             # Sanity has already divided its prior out of the posterior. It does that exactly, on the joint posterior
             # over all cells of a gene. So, here nothing is divided out, every cell carries information, and the
             # values are LTQs instead of log-fold changes, such that we do not add the gene-means either.
-            # The signal-to-noise ratio is the same as for input that is not Sanity-output, only evaluated at the
-            # gene-mean and gene-variance that Sanity inferred instead of at our own estimates of those.
+            # The signal-to-noise ratio for the zscore-cutoff is the one that Sanity reports per gene: the
+            # root-mean-square over the cells of the deviation of the posterior LTQ from the gene-mean, in units of its
+            # posterior error-bar. The first outputs of Sanity 3.0 did not hold that file yet. For those we calculate
+            # the ratio as for input that is not Sanity-output, only evaluated at the gene-mean and gene-variance that
+            # Sanity inferred instead of at our own estimates of those.
+            gene_signal_to_noise = None
+            if signal_to_noise_path is not None:
+                gene_signal_to_noise = read_sanity_gene_vector(signal_to_noise_path)
+                if len(gene_signal_to_noise) != nGenesOrig:
+                    print("Number of signal-to-noise ratios in file {} does not match number of features in the "
+                          "ltq-matrix.\nCheck this.".format(signal_to_noise_path))
+                    exit(1)
+                mp_print("Using the signal-to-noise ratio per gene that Sanity reports in {} for the "
+                         "zscore-cutoff.".format(signal_to_noise_path), ONLY_RANK=0)
+            else:
+                mp_print("The Sanity-output holds no '{}', so the signal-to-noise ratio per gene for the zscore-cutoff "
+                         "is calculated from the measurement LTQs.".format(
+                             SANITY_SIGNAL_TO_NOISE_NPY_FILENAME if numpy_input else SANITY_SIGNAL_TO_NOISE_FILENAME),
+                         ONLY_RANK=0)
             gene_variances = read_sanity_gene_vector(gene_variancepath)
             if len(gene_variances) != nGenesOrig:
                 print("Number of gene variances in file {} does not match number of features in the ltq-matrix.\n"
@@ -2935,7 +2954,11 @@ def read_and_filter(data_folder, meansfile, stdsfile, sanityOutput, zscoreCutoff
                                                                         numpy_input):
                 vars = np.maximum(stds ** 2, 1e-12)
                 gene_var = gene_variances[row_ind]
-                zscoreSq = np.sum((gene_var / (gene_var + vars)) * (means - gene_means[row_ind]) ** 2 / vars) / nCells
+                if gene_signal_to_noise is not None:
+                    zscoreSq = gene_signal_to_noise[row_ind] ** 2
+                else:
+                    zscoreSq = np.sum(
+                        (gene_var / (gene_var + vars)) * (means - gene_means[row_ind]) ** 2 / vars) / nCells
 
                 if zscoreSq > zscoreCutoffSq:
                     tmp_means.append(means)
