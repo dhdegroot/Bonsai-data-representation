@@ -8,13 +8,10 @@ for `get_marker_genes_df`, which is only populated after running the
 
 from playwright.sync_api import Page
 from shiny.playwright import controller
-from shiny.run import ShinyAppProc
 
 
-def test_marker_genes_filter_renders_and_survives_tab_switch(
-    example_results_folder, app: ShinyAppProc, page: Page
-):
-    page.goto(app.url)
+def test_marker_genes_filter_renders_and_survives_tab_switch(app_page: Page):
+    page = app_page
 
     accordion = controller.Accordion(page, "options_accordion")
     marker_genes_panel = controller.AccordionPanel(page, "options_accordion", "Marker genes")

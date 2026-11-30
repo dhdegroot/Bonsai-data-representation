@@ -5,7 +5,9 @@ import sys
 from pathlib import Path
 
 import pytest
+from playwright.sync_api import Page
 from shiny.pytest import create_app_fixture
+from shiny.run import ShinyAppProc
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 EXAMPLE_DATA_FOLDER = REPO_ROOT / "examples" / "example_data" / "simulated_binary_6_gens_samplingNoise"
@@ -44,9 +46,10 @@ def example_results_folder(tmp_path_factory):
     at it, mirroring the env-var contract run_bonsai_scout_app.py sets up
     before launching the app.
 
-    Must be requested before `app` in every test's parameter list: pytest
+    Must be requested before `app` wherever both are requested: pytest
     resolves same-scope sibling fixtures in parameter-list order, and the
-    `app` subprocess needs these env vars set before it starts.
+    `app` subprocess needs these env vars set before it starts. Browser tests
+    should request `app_page`, which takes care of that order.
     """
     base = tmp_path_factory.mktemp("bonsai_scout_e2e")
     results_folder = base / "results"
@@ -100,3 +103,41 @@ def example_results_folder(tmp_path_factory):
 # resolution, which only works at module/class/function scope, not session scope.
 # The variable name `app` must match the `app` parameter name test functions use.
 app = create_app_fixture(REPO_ROOT / "bonsai_scout" / "app.py", scope="session")
+
+
+# True once Bonsai-scout has finished starting a session: the first tree is
+# drawn, the "loading" modal is gone and the server is idle.
+_APP_READY_JS = """() => {
+    const tree = document.querySelector('#make_tree img');
+    return Boolean(tree && tree.src && tree.src.startsWith('data:image'))
+        && !document.querySelector('#shiny-modal')
+        && !document.documentElement.classList.contains('shiny-busy');
+}"""
+
+
+def wait_for_app_ready(page: Page, timeout: float = 60000) -> None:
+    """Wait until Bonsai-scout has finished starting the session on `page`.
+
+    While a session starts, the app shows a modal and draws the first tree;
+    only then does it apply its initial settings, including opening the
+    "Annotation" accordion panel. Interacting before that races the server:
+    a panel a test opens gets closed again. The first session on a freshly
+    started app is slow enough to lose that race, so whichever test runs
+    first used to fail. The check has to hold twice in a row, because the
+    server briefly goes idle between drawing the tree and its last updates.
+    """
+    page.wait_for_function(_APP_READY_JS, timeout=timeout)
+    page.wait_for_timeout(250)
+    page.wait_for_function(_APP_READY_JS, timeout=timeout)
+
+
+@pytest.fixture
+def app_page(example_results_folder, app: ShinyAppProc, page: Page) -> Page:
+    """A browser page with Bonsai-scout opened and fully started.
+
+    Depends on `example_results_folder` before `app`, so the env vars the
+    `app` subprocess reads are set before it starts.
+    """
+    page.goto(app.url)
+    wait_for_app_ready(page)
+    return page

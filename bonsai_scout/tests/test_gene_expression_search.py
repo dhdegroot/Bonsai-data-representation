@@ -9,7 +9,6 @@ shiny==1.6.3; these tests lock that behaviour in.
 
 from playwright.sync_api import Page
 from shiny.playwright import controller
-from shiny.run import ShinyAppProc
 
 
 def _aria_rowcount(table_locator) -> int:
@@ -18,10 +17,8 @@ def _aria_rowcount(table_locator) -> int:
     return int(value)
 
 
-def test_gene_expression_filter_narrows_and_survives_tab_switch(
-    example_results_folder, app: ShinyAppProc, page: Page
-):
-    page.goto(app.url)
+def test_gene_expression_filter_narrows_and_survives_tab_switch(app_page: Page):
+    page = app_page
 
     accordion = controller.Accordion(page, "options_accordion")
     gene_expression_panel = controller.AccordionPanel(

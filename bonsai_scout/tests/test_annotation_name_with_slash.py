@@ -11,7 +11,6 @@ column to the example's annotation.
 
 from playwright.sync_api import Page, expect
 from shiny.playwright import controller
-from shiny.run import ShinyAppProc
 
 # The app labels an annotation by its name without the "annot_" prefix, capitalised.
 ANNOTATION_LABEL = "Lab_site"
@@ -27,24 +26,11 @@ def test_preprocessing_stores_slash_annotation_under_sanitised_name(example_resu
     assert [path.name for path in stats_folder.iterdir() if path.is_dir()] == []
 
 
-def test_slash_annotation_can_be_selected_as_node_color(
-    example_results_folder, app: ShinyAppProc, page: Page, slash_annotation_labs
-):
-    page.goto(app.url)
+def test_slash_annotation_can_be_selected_as_node_color(app_page: Page, slash_annotation_labs):
+    page = app_page
 
     node_color = controller.InputSelectize(page, "node_style")
     legend = controller.OutputUi(page, "legend_content")
-
-    # The server fills the choices once the session has started; the
-    # annotation has to be among them before it can be picked.
-    page.wait_for_function(
-        """([selector, label]) => {
-            const select = document.querySelector(selector);
-            return Boolean(select && select.selectize && label in select.selectize.options);
-        }""",
-        arg=["#node_style", ANNOTATION_LABEL],
-        timeout=15000,
-    )
 
     node_color.set(ANNOTATION_LABEL)
     node_color.expect_selected([ANNOTATION_LABEL])
