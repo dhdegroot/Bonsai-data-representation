@@ -256,6 +256,30 @@ def do_annotbased_and_mindist_clustering(nwk_str, annotation_dict, cell_ids, res
     return cl_df, norm_mut_infos_df
 
 
+def read_annotation_dict(annotation_file, annotation_id):
+    """
+    Reads one annotation-type from an annotation-file.
+    :param annotation_file: Path to a .csv- or .tsv-file with a header, the cell-IDs in the first column, and one
+    annotation-type per other column.
+    :param annotation_id: The header-entry of the column to read. This is the name as it is in the file, so it can
+    contain characters like spaces or slashes.
+    :return: Dictionary from cell-ID to the annotation of that cell.
+    """
+    if annotation_file.endswith('.tsv'):
+        sep = '\t'
+    elif annotation_file.endswith('.csv'):
+        sep = ','
+    else:
+        raise ValueError("Can't read annotation-file '{}', it's neither .tsv nor .csv.".format(annotation_file))
+    annotation_df = pd.read_csv(annotation_file, header=0, index_col=0, sep=sep)
+    if annotation_id not in annotation_df.columns:
+        raise ValueError("Annotation '{}' is not in the header of annotation-file '{}'. "
+                         "The file has the annotations: {}.".format(annotation_id, annotation_file,
+                                                                    ', '.join(map(str, annotation_df.columns))))
+    # Select the column by name: itertuples() renames columns whose names are not valid Python identifiers
+    return annotation_df[annotation_id].to_dict()
+
+
 if __name__ == '__main__':
     parser = ArgumentParser(
         description='Splits a dataset into batches, and starts Sanity runs separately per batch.')
@@ -302,17 +326,10 @@ if __name__ == '__main__':
     cell_ids = read_ids(args.cell_names_file)
 
     """Read in the annotation and create an annotation_dict"""
-    if args.annotation_file.endswith('.tsv'):
-        sep = '\t'
-    elif args.annotation_file.endswith('.csv'):
-        sep = ','
-    else:
-        exit("Can't read this annotation-file, it's neither .tsv nor .csv.")
-    annotation_df = pd.read_csv(args.annotation_file, header=0, index_col=0, sep=sep)
-    annotation_dict = {}
-    for annot_row in annotation_df.itertuples():
-        annotation_dict[annot_row.Index] = getattr(annot_row, args.annotation_id)
-    del annotation_df
+    try:
+        annotation_dict = read_annotation_dict(args.annotation_file, args.annotation_id)
+    except ValueError as e:
+        exit(str(e))
 
     cl_df_concat, NMI_df = do_annotbased_and_mindist_clustering(nwk_str, annotation_dict, cell_ids,
                                                                   results_folder=args.results_folder,
