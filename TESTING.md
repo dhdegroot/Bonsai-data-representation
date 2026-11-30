@@ -136,3 +136,11 @@ expression tab's filter box, confirms the table narrows, selects a row, then
 switches accordion tabs away and back to confirm the filtered/selected state
 survives (the specific bug that `filters=False` was previously working
 around).
+
+`test_hdf_table_io.py` is the exception: it needs no browser and tests
+`bonsai_scout/hdf_table_io.py`, which stores the tables of
+`bonsai_vis_data.hdf` (annotations, clusterings, tree-edges) as plain
+HDF5-datasets. It checks that every column-type that
+`bonsai_scout_preprocess.py` writes survives a round-trip, that nothing in the
+file is pickled, and that tables from an older preprocessing-run are refused
+with a message to re-run the preprocessing.

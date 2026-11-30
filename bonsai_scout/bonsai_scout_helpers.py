@@ -26,6 +26,7 @@ from natsort import natsorted
 # sys.path.append(os.path.join(parent_dir, 'downstream_analyses'))
 
 from bonsai_scout.my_tree_layout import Layout_Tree
+from bonsai_scout.hdf_table_io import read_dataframe
 from downstream_analyses.calc_marker_genes_helpers import calc_marker_genes_single, calc_marker_genes_double, \
     calc_marker_genes_error_bars, calc_marker_genes_error_bars_approx2
 from downstream_analyses.get_clusters_max_diameter import get_max_diam_clustering_from_nwk_str, \
@@ -2767,18 +2768,15 @@ class Bonvis_metadata:
         # self.gene_info_df.sort_values(by='zscores', axis=0, ascending=False, inplace=True)
         # self.no_variation_genes = [self.gene_ids[ind] for ind in gene_info_hdf['no_variation_genes']]
         # Read in dataframe with cell information
-        bonvis_data_hdf.close()
-        cell_info_dict = pd.read_hdf(bonvis_data_hdf_path, key='cell_info/cell_info_dict').to_dict(orient='list')
+        cell_info_dict = read_dataframe(bonvis_data_hdf, 'cell_info/cell_info_dict').to_dict(orient='list')
         try:
-            cs_info_dict = pd.read_hdf(bonvis_data_hdf_path, key='cs_info/cs_info_dict').to_dict(orient='list')
-            cluster_info_dict = pd.read_hdf(bonvis_data_hdf_path, key='cs_info/cluster_info_dict').to_dict(
-                orient='list')
+            cs_info_dict = read_dataframe(bonvis_data_hdf, 'cs_info/cs_info_dict').to_dict(orient='list')
+            cluster_info_dict = read_dataframe(bonvis_data_hdf, 'cs_info/cluster_info_dict').to_dict(orient='list')
         except KeyError:
             logger.warning("No key {} in file {}\nThis is likely not a problem, it might merely indicate that you use "
                             "an old run of vis_bonsai_preprocess.py.".format('cs_info/cs_info_dict',
                                                                              bonvis_data_hdf_path))
             cs_info_dict = None
-        bonvis_data_hdf = h5py.File(bonvis_data_hdf_path, 'r')
         single_at_vert = bonvis_data_hdf['cell_info/single_at_vert'][:]
         single_cs_at_vert = bonvis_data_hdf['cs_info/single_cs_at_vert'][:]
         multi_at_vert = bonvis_data_hdf['cell_info/multi_at_vert'][:]
@@ -2818,8 +2816,8 @@ class Bonvis_metadata:
             print("Warning: Field n_cells_per_vert doesn't exist yet in tree_info. This is necessary for clustering,"
                   "\nrerun vis_bonsai_preprocess.py to get this field.")
         node_id_to_n_cells = {node_id: n_cells_per_vert[ind] for ind, node_id in enumerate(self.node_ids)}
+        edge_dict = read_dataframe(bonvis_data_hdf, 'tree_info/edge_df').to_dict(orient='list')
         bonvis_data_hdf.close()
-        edge_dict = pd.read_hdf(bonvis_data_hdf_path, key='tree_info/edge_df').to_dict(orient='list')
 
         self.tree_info = {'nwk_str': nwk_str, 'cell_inds': cell_inds, 'int_inds': int_inds, 'edge_dict': edge_dict,
                           'n_leafs': n_leafs, 'cs_inds': cs_inds, 'multi_cell_inds': multi_cell_inds,
