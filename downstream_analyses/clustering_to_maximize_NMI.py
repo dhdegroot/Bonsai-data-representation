@@ -25,7 +25,7 @@ logger.setLevel(log_level)
 parent_dir = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
 # Add the parent directory to sys.path
 sys.path.append(parent_dir)
-from bonsai.bonsai_helpers import mp_print, str2bool, read_ids
+from bonsai.bonsai_helpers import mp_print, str2bool, read_ids, sanitise_annotation_name
 from downstream_analyses.get_clusters_max_diameter import get_annotation_based_clustering_from_nwk_str, \
     get_cluster_assignments, get_min_pdists_clustering_from_nwk_str
 
@@ -119,8 +119,9 @@ def annotbased_clustering_wrapper(nwk_str, annotation_dict, cell_ids,
                                   verbose=True, prohibit_small_clsts=False, cutting_tol=1e-4):
     tracking_path_annotbased = None
     if tracking_folder is not None:
-        tracking_path_annotbased = os.path.join(tracking_folder,
-                                                annotation_id + '_annotbased_clustering_stats.tsv')
+        # The annotation-ID is a column name picked by the user, it can contain characters that cannot be in a file name
+        tracking_path_annotbased = os.path.join(tracking_folder, sanitise_annotation_name(annotation_id)
+                                                + '_annotbased_clustering_stats.tsv')
     clustering_name = 'annot_based_clst_of_' + annotation_id
     clusters, _, mut_info = get_annotation_based_clustering_from_nwk_str(tree_nwk_str=nwk_str,
                                                                          annotation_dict=annotation_dict,
@@ -140,8 +141,8 @@ def mindist_clustering_wrapper(nwk_str, annotation_dict, cell_ids, tracking_fold
     clustering_name = 'min_dist_clst_of_' + annotation_id
     tracking_path_mindist = None
     if tracking_folder is not None:
-        tracking_path_mindist = os.path.join(tracking_folder,
-                                             annotation_id + '_mindist_clustering_stats.tsv')
+        tracking_path_mindist = os.path.join(tracking_folder, sanitise_annotation_name(annotation_id)
+                                             + '_mindist_clustering_stats.tsv')
 
     # Start with first doing 100 clusters. Then calculate NMI for all, if peak is not attained, do 10 times as much
     peak_NMI_not_reached = True

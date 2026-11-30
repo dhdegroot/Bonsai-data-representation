@@ -213,6 +213,8 @@ cellID,experimenter,measurement
 4028K12031A_S28,A,0.29
 11K12011T_S1,T,0.493
 ```
+In the names of the annotation-types (the header of the file), spaces, dashes, dots, slashes and backslashes are replaced by underscores, so that a column named `lab/site` will be shown as `Lab_site`.
+
 One can also provide full feature matrices. These additional features can be visualized on the trees just like gene expression data, or can be used to call marker features for a specific subset on the tree. **Make sure to start the filename of this annotation-file with `mat_`, for example `mat_UMI_counts`.** The file should be in the same format as a normal annotation file, but the preprocessing will assume that only numerical values are given.
 
 The preprocessing step will create two files and store them in the *Bonsai* results-folder:
