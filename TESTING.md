@@ -25,8 +25,11 @@ pytest tests/test_pairwise_merge_dlogl.py::test_dlogl_prefers_similar_pairs_over
 | `test_pdist_index.py` | `get_pdist_inds` | Condensed-distance-matrix indexing, checked directly against `scipy.spatial.distance.pdist`'s actual ordering. |
 | `test_branch_length_init.py` | `calcTInit` | Initial branch-length guesses fed to the optimisers above. |
 | `test_nn_recall.py` | `getFracCorrectNNs` | NN-search accuracy metric used in `bonsai_approxNN.py`'s standalone benchmarking script. |
+| `test_annotation_name_sanitising.py` | `sanitise_annotation_name`, `SCData.get_annotations_with_cs`, `annotbased_clustering_wrapper`, `mindist_clustering_wrapper` | Column names of annotation files (e.g. `lab/site`) are made safe before they are used as annotation IDs, file names and HDF keys; categorical columns never get the `annot_num_` prefix. |
+| `test_clustering_to_maximize_nmi_cli.py` | `read_annotation_dict`, `clustering_to_maximize_NMI.py` as a script | The stand-alone NMI clustering script reads the annotation named by `--annotation_id` even when that name is not a Python identifier (`lab/site`, `cell type`), and names the available annotations when it is missing. |
 
-180 tests total (`pytest --collect-only -q`).
+262 tests total (`pytest --collect-only -q`), including the tests for reading Sanity output
+(`test_sanity_input_resolution.py`, `test_sanity_measurement_input.py`) that are not in the table above.
 
 ## Call graph of the tested core
 
@@ -111,6 +114,18 @@ pip install -r requirements-dev_bonsai_scout.txt   # adds pytest + pytest-playwr
 playwright install chromium                        # one-time headless-browser download
 pytest bonsai_scout/tests -v
 ```
+
+The `example_results_folder` fixture also adds an annotation file with a
+column named `lab/site` to the example. `test_annotation_name_with_slash.py`
+checks that preprocessing gets through it and that the annotation can be
+picked as node color in the app, under its sanitised name (`annot_lab_site`).
+
+Browser tests request the `app_page` fixture rather than `page.goto(app.url)`
+themselves. It waits until the app has finished starting the session: the
+first tree is drawn, the loading modal is gone and the server is idle. Only
+then does the app apply its initial settings, such as opening the
+"Annotation" panel, so a test that clicks earlier has its clicks undone. The
+first session on a freshly started app is slow enough for that to happen.
 
 Each test launches the real app as a subprocess against a tiny 64-cell
 example dataset (built fresh into a temp dir by the `example_results_folder`

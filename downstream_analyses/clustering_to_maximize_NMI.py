@@ -25,7 +25,7 @@ logger.setLevel(log_level)
 parent_dir = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
 # Add the parent directory to sys.path
 sys.path.append(parent_dir)
-from bonsai.bonsai_helpers import mp_print, str2bool, read_ids
+from bonsai.bonsai_helpers import mp_print, str2bool, read_ids, sanitise_annotation_name
 from downstream_analyses.get_clusters_max_diameter import get_annotation_based_clustering_from_nwk_str, \
     get_cluster_assignments, get_min_pdists_clustering_from_nwk_str
 
@@ -119,8 +119,9 @@ def annotbased_clustering_wrapper(nwk_str, annotation_dict, cell_ids,
                                   verbose=True, prohibit_small_clsts=False, cutting_tol=1e-4):
     tracking_path_annotbased = None
     if tracking_folder is not None:
-        tracking_path_annotbased = os.path.join(tracking_folder,
-                                                annotation_id + '_annotbased_clustering_stats.tsv')
+        # The annotation-ID is a column name picked by the user, it can contain characters that cannot be in a file name
+        tracking_path_annotbased = os.path.join(tracking_folder, sanitise_annotation_name(annotation_id)
+                                                + '_annotbased_clustering_stats.tsv')
     clustering_name = 'annot_based_clst_of_' + annotation_id
     clusters, _, mut_info = get_annotation_based_clustering_from_nwk_str(tree_nwk_str=nwk_str,
                                                                          annotation_dict=annotation_dict,
@@ -140,8 +141,8 @@ def mindist_clustering_wrapper(nwk_str, annotation_dict, cell_ids, tracking_fold
     clustering_name = 'min_dist_clst_of_' + annotation_id
     tracking_path_mindist = None
     if tracking_folder is not None:
-        tracking_path_mindist = os.path.join(tracking_folder,
-                                             annotation_id + '_mindist_clustering_stats.tsv')
+        tracking_path_mindist = os.path.join(tracking_folder, sanitise_annotation_name(annotation_id)
+                                             + '_mindist_clustering_stats.tsv')
 
     # Start with first doing 100 clusters. Then calculate NMI for all, if peak is not attained, do 10 times as much
     peak_NMI_not_reached = True
@@ -255,6 +256,30 @@ def do_annotbased_and_mindist_clustering(nwk_str, annotation_dict, cell_ids, res
     return cl_df, norm_mut_infos_df
 
 
+def read_annotation_dict(annotation_file, annotation_id):
+    """
+    Reads one annotation-type from an annotation-file.
+    :param annotation_file: Path to a .csv- or .tsv-file with a header, the cell-IDs in the first column, and one
+    annotation-type per other column.
+    :param annotation_id: The header-entry of the column to read. This is the name as it is in the file, so it can
+    contain characters like spaces or slashes.
+    :return: Dictionary from cell-ID to the annotation of that cell.
+    """
+    if annotation_file.endswith('.tsv'):
+        sep = '\t'
+    elif annotation_file.endswith('.csv'):
+        sep = ','
+    else:
+        raise ValueError("Can't read annotation-file '{}', it's neither .tsv nor .csv.".format(annotation_file))
+    annotation_df = pd.read_csv(annotation_file, header=0, index_col=0, sep=sep)
+    if annotation_id not in annotation_df.columns:
+        raise ValueError("Annotation '{}' is not in the header of annotation-file '{}'. "
+                         "The file has the annotations: {}.".format(annotation_id, annotation_file,
+                                                                    ', '.join(map(str, annotation_df.columns))))
+    # Select the column by name: itertuples() renames columns whose names are not valid Python identifiers
+    return annotation_df[annotation_id].to_dict()
+
+
 if __name__ == '__main__':
     parser = ArgumentParser(
         description='Splits a dataset into batches, and starts Sanity runs separately per batch.')
@@ -301,17 +326,10 @@ if __name__ == '__main__':
     cell_ids = read_ids(args.cell_names_file)
 
     """Read in the annotation and create an annotation_dict"""
-    if args.annotation_file.endswith('.tsv'):
-        sep = '\t'
-    elif args.annotation_file.endswith('.csv'):
-        sep = ','
-    else:
-        exit("Can't read this annotation-file, it's neither .tsv nor .csv.")
-    annotation_df = pd.read_csv(args.annotation_file, header=0, index_col=0, sep=sep)
-    annotation_dict = {}
-    for annot_row in annotation_df.itertuples():
-        annotation_dict[annot_row.Index] = getattr(annot_row, args.annotation_id)
-    del annotation_df
+    try:
+        annotation_dict = read_annotation_dict(args.annotation_file, args.annotation_id)
+    except ValueError as e:
+        exit(str(e))
 
     cl_df_concat, NMI_df = do_annotbased_and_mindist_clustering(nwk_str, annotation_dict, cell_ids,
                                                                   results_folder=args.results_folder,

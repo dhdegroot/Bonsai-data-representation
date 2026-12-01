@@ -1060,6 +1060,23 @@ def is_numeric(value):
         return False
 
 
+# Characters in the column names of annotation-files that are replaced by an underscore. The names end up in
+# file names and in the keys of the HDF-file of Bonsai-scout, so that especially the path separators cannot be kept.
+ANNOTATION_NAME_UNSAFE_CHARS = (' ', '-', '.', '/', '\\')
+
+
+def sanitise_annotation_name(name):
+    """
+    Makes the column name of an annotation-file safe to use in annotation-IDs, file names and HDF-keys.
+    :param name: Column name as it was read from the header of the annotation-file.
+    :return: The name as a string, in which spaces, dashes, dots, slashes and backslashes are replaced by underscores.
+    """
+    name = str(name)
+    for unsafe_char in ANNOTATION_NAME_UNSAFE_CHARS:
+        name = name.replace(unsafe_char, '_')
+    return name
+
+
 # Kruskal's algorithm in Python
 class OwnGraph:
     def __init__(self, vertices):
