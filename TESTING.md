@@ -27,8 +27,9 @@ pytest tests/test_pairwise_merge_dlogl.py::test_dlogl_prefers_similar_pairs_over
 | `test_nn_recall.py` | `getFracCorrectNNs` | NN-search accuracy metric used in `bonsai_approxNN.py`'s standalone benchmarking script. |
 | `test_annotation_name_sanitising.py` | `sanitise_annotation_name`, `SCData.get_annotations_with_cs`, `annotbased_clustering_wrapper`, `mindist_clustering_wrapper` | Column names of annotation files (e.g. `lab/site`) are made safe before they are used as annotation IDs, file names and HDF keys; categorical columns never get the `annot_num_` prefix. |
 | `test_clustering_to_maximize_nmi_cli.py` | `read_annotation_dict`, `clustering_to_maximize_NMI.py` as a script | The stand-alone NMI clustering script reads the annotation named by `--annotation_id` even when that name is not a Python identifier (`lab/site`, `cell type`), and names the available annotations when it is missing. |
+| `test_min_pdists_clustering.py` | `get_min_pdists_clustering_from_nwk_str`, `get_max_saving_cut` | The minimal-distance clustering cuts, at every step, the edge that reduces the summed pairwise distance within clusters the most (checked against distances calculated independently on random trees), takes the longest edge among edges with the same saving, and leaves the footfall clustering as it was. |
 
-262 tests total (`pytest --collect-only -q`), including the tests for reading Sanity output
+278 tests total (`pytest --collect-only -q`), including the tests for reading Sanity output
 (`test_sanity_input_resolution.py`, `test_sanity_measurement_input.py`) that are not in the table above.
 
 ## Call graph of the tested core
