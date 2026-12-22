@@ -241,6 +241,56 @@ def get_footfall_clustering(cluster_tree, n_clusters, cell_ids=None, get_cell_id
     return clusters, footfall_edges
 
 
+# Savings that differ by less than this fraction of the largest saving are treated as equal in get_max_saving_cut().
+# The summed distances are accumulated over all leafs, so that the savings of two edges that separate the same leafs can
+# differ by rounding errors.
+MIN_PDISTS_TIE_TOLERANCE = 1e-9
+
+
+def get_max_saving_cut(tree):
+    """
+    Finds the edge of the tree that, when cut, reduces the summed pairwise distance between leafs within the same
+    cluster the most. The tree should be up-to-date, i.e., tree.get_min_pdists_info() must have been called on it.
+
+    Cutting the edge above a node separates the node.ds_leafs leafs downstream of it from the us_leafs other leafs of
+    the tree. Exactly the pairs of leafs that are separated no longer contribute to the within-cluster distances, so
+    the saving of the cut is the summed distance over these pairs:
+        saving = node.ds_dists * us_leafs + node.us_dists * node.ds_leafs
+    Here, node.ds_dists is the summed distance from the node to the leafs downstream of it, and node.us_dists is the
+    summed distance from the node to all other leafs. Note that node.us_dists already contains the length of the edge
+    that is cut, once for each upstream leaf, see store_us_dists(). This edge-length should thus not be added again.
+
+    Edges can have the same saving. This happens, for example, for the two edges at a root with two children, since
+    cutting either of them separates the same leafs. Among the edges with a saving within MIN_PDISTS_TIE_TOLERANCE of
+    the largest, we take the longest edge, and among equally long edges the first one in depth-first order.
+
+    :param tree: Cluster_Tree-object for which the node-attributes ds_leafs, ds_dists and us_dists are up-to-date
+    :return: tuple (node, saving), where the edge to cut is the one between the node and its parentNode. If the tree
+    has no edges, (None, -1e9) is returned.
+    """
+    nodes = []
+    savings = []
+    for vert_ind, node in tree.vert_ind_to_node.items():
+        if node.parentNode is not None:
+            us_leafs = tree.n_leafs - node.ds_leafs
+            nodes.append(node)
+            savings.append(node.ds_dists * us_leafs + node.us_dists * node.ds_leafs)
+    if not len(nodes):
+        return None, -1e9
+
+    max_saving = max(savings)
+    min_tied_saving = max_saving - MIN_PDISTS_TIE_TOLERANCE * abs(max_saving)
+    max_node = None
+    max_node_saving = None
+    for node, saving in zip(nodes, savings):
+        if saving < min_tied_saving:
+            continue
+        if (max_node is None) or (node.tParent > max_node.tParent):
+            max_node = node
+            max_node_saving = saving
+    return max_node, max_node_saving
+
+
 def get_min_pdists_clustering_deprecated(cluster_tree, n_clusters, cell_ids=None, get_cell_ids_all_splits=False,
                                          verbose=True):
     if cell_ids is not None:
@@ -262,15 +312,11 @@ def get_min_pdists_clustering_deprecated(cluster_tree, n_clusters, cell_ids=None
         max_footfall_node = None
         max_footfall_score = -1e9
         for ind_tree, tree in enumerate(tree_ensmbl):
-            for vert_ind, node in tree.vert_ind_to_node.items():
-                if node.parentNode is not None:
-                    footfall_score = node.ds_leafs * (tree.n_leafs - node.ds_leafs) * node.tParent
-                    footfall_score += node.ds_dists * (tree.n_leafs - node.ds_leafs)
-                    footfall_score += node.us_dists * node.ds_leafs
-                    if footfall_score > max_footfall_score:
-                        max_footfall_tree_ind = ind_tree
-                        max_footfall_node = node
-                        max_footfall_score = footfall_score
+            max_saving_node, max_saving = get_max_saving_cut(tree)
+            if max_saving > max_footfall_score:
+                max_footfall_tree_ind = ind_tree
+                max_footfall_node = max_saving_node
+                max_footfall_score = max_saving
 
         # Cut the tree into two pieces at the max footfall edge
         ds_node = max_footfall_node
@@ -962,17 +1008,19 @@ def get_min_pdists_clustering(cluster_tree, n_clusters, cell_ids=None, get_cell_
             if tree.n_cell_nodes == 1:
                 max_scores[ind_tree] = 0.0
                 continue
-            max_footfall_node = None
-            max_footfall_score = -1e9
-            for vert_ind, node in tree.vert_ind_to_node.items():
-                if node.parentNode is not None:
-                    footfall_score = node.ds_leafs * (tree.n_leafs - node.ds_leafs) * node.tParent
-                    if not footfall:
-                        footfall_score += node.ds_dists * (tree.n_leafs - node.ds_leafs)
-                        footfall_score += node.us_dists * node.ds_leafs
-                    if footfall_score > max_footfall_score:
-                        max_footfall_node = node
-                        max_footfall_score = footfall_score
+            if footfall:
+                # Footfall-score: the number of leaf-pairs that are connected over the edge, times its length
+                max_footfall_node = None
+                max_footfall_score = -1e9
+                for vert_ind, node in tree.vert_ind_to_node.items():
+                    if node.parentNode is not None:
+                        footfall_score = node.ds_leafs * (tree.n_leafs - node.ds_leafs) * node.tParent
+                        if footfall_score > max_footfall_score:
+                            max_footfall_node = node
+                            max_footfall_score = footfall_score
+            else:
+                # Min-pdists-score: the summed distance over the leaf-pairs that are separated by cutting the edge
+                max_footfall_node, max_footfall_score = get_max_saving_cut(tree)
             max_scores[ind_tree] = max_footfall_score
             max_nodes[ind_tree] = max_footfall_node
 
