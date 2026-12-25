@@ -40,6 +40,7 @@ if sys.platform == "win32":
 from bonsai.bonsai_helpers import str2bool, Run_Configs, find_latest_tree_folder, mp_print
 from downstream_analyses.get_clusters_max_diameter import get_min_pdists_clustering_from_nwk_str, \
     get_cluster_assignments, get_annotation_based_clustering_from_nwk_str
+from bonsai_scout.hdf_table_io import write_dataframe
 
 parser = ArgumentParser(
     description='Starts from a reconstructed tree output by Bonsai and creates a data-object necessary for further '
@@ -315,12 +316,10 @@ for cs_ind, vert_ind in scData.csIndToVertInd.items():
 cs_info_df['cs_ind_to_vert_ind'] = cs_ind_to_vert_ind
 cs_info_df['n_cells_per_cs'] = scData.metadata.nCellsPerCs
 
-cell_info_df.to_hdf(scData.result_path('bonsai_vis_data.hdf'), key='cell_info/cell_info_dict', mode='a', format='table',
-                    data_columns=True)
-cs_info_df.to_hdf(scData.result_path('bonsai_vis_data.hdf'), key='cs_info/cs_info_dict', mode='a', format='table',
-                  data_columns=True)
-
 bonvis_data_hdf = h5py.File(scData.result_path('bonsai_vis_data.hdf'), 'a')
+write_dataframe(bonvis_data_hdf, 'cell_info/cell_info_dict', cell_info_df)
+write_dataframe(bonvis_data_hdf, 'cs_info/cs_info_dict', cs_info_df)
+
 data_hdf = bonvis_data_hdf['data']
 for data_label, data_matrix in data_matrices.items():
     new_data_hdf = data_hdf.create_group(data_label)
@@ -479,10 +478,8 @@ for ly_type_ind in edge_coords_dict:
     edge_info[ly_type_ind] = edge_coords_dict[ly_type_ind]
     edge_coords_hdf.create_dataset(ly_type_ind, data=edge_coords_dict[ly_type_ind])
 
+write_dataframe(bonvis_data_hdf, 'tree_info/edge_df', edge_df)
 bonvis_data_hdf.close()
-
-edge_df.to_hdf(scData.result_path('bonsai_vis_data.hdf'), key='tree_info/edge_df', mode='a', format='fixed',
-               data_columns=True)
 
 # Get the first 100 clusters on the tree
 node_id_to_n_cells = {}
@@ -573,9 +570,8 @@ if args.perform_annot_guided_clustering:
             all_cl_dfs.append(cl_df_annot)
 
 cl_df = pd.concat(all_cl_dfs, axis=1)
-cl_df.to_hdf(scData.result_path('bonsai_vis_data.hdf'), key='cs_info/cluster_info_dict', mode='a', format='fixed',
-             data_columns=True)
-
+bonvis_data_hdf = h5py.File(scData.result_path('bonsai_vis_data.hdf'), 'a')
+write_dataframe(bonvis_data_hdf, 'cs_info/cluster_info_dict', cl_df)
 bonvis_data_hdf.close()
 # test = pd.read_hdf(scData.result_path('bonsai_vis_data.dat'), key='cell_info')
 

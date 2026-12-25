@@ -221,6 +221,8 @@ The preprocessing step will create two files and store them in the *Bonsai* resu
 - `bonsai_vis_data.hdf` which contains all the necessary data. This file will not be changed while running *Bonsai-scout*.
 - `bonsai_vis_settings.json` which contains the default settings for the visualization. Since this `.json`-file is human-readable and -editable, one can edit some settings manually, for example for picking a customized colormap.
 
+**Note for results that were preprocessed with an older version of *Bonsai*:** *Bonsai-scout* no longer reads `bonsai_vis_data.hdf`-files that were created before the tables in this file were stored without PyTables. Reading those older files required unpickling parts of the file, which means that opening a file from an untrusted source could execute arbitrary code. *Bonsai-scout* will tell you when a file is in the old format; re-run `bonsai_scout/bonsai_scout_preprocess.py` on the results-folder to regenerate it.
+
 ### Running *Bonsai-scout*
 Now you can view your results in *Bonsai-scout* by running (from the "Bonsai-data-representation"-directory)
 ```

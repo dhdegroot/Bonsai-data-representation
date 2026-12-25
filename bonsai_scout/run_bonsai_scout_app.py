@@ -39,6 +39,17 @@ if args.results_folder is None:
 os.environ['BONSAI_DATA_PATH'] = os.path.abspath(os.path.join(args.results_folder, 'bonsai_vis_data.hdf'))
 if not os.path.exists(os.environ['BONSAI_DATA_PATH']):
     print("Preprocessed results for Bonsai vis were not found. Make sure to run 'vis_bonsai_preprocess.py'.")
+else:
+    # Stop with a clear message, instead of a traceback from the app, when the data stem from an old preprocessing-run
+    import h5py
+    from bonsai_scout.hdf_table_io import check_table_format, OutdatedBonsaiDataError
+    try:
+        with h5py.File(os.environ['BONSAI_DATA_PATH'], 'r') as bonvis_data_hdf:
+            check_table_format(bonvis_data_hdf, 'cell_info/cell_info_dict')
+    except OutdatedBonsaiDataError as e:
+        sys.exit(str(e))
+    except KeyError:
+        pass
 
 os.environ['BONSAI_SETTINGS_PATH'] = os.path.abspath(os.path.join(args.results_folder, args.settings_filename))
 if not os.path.exists(os.environ['BONSAI_SETTINGS_PATH']):
